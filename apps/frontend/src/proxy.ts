@@ -13,6 +13,19 @@ acceptLanguage.languages(languages);
 // This function can be marked `async` if using `await` inside
 export async function proxy(request: NextRequest) {
   const nextUrl = request.nextUrl;
+  const isRscRequest =
+    request.headers.has('rsc') ||
+    request.headers.has('next-router-state-tree') ||
+    nextUrl.searchParams.has('_rsc');
+  const isPrefetchRequest =
+    request.headers.has('next-router-prefetch') ||
+    request.headers.get('purpose') === 'prefetch';
+
+  // Keep Next.js App Router internal requests out of the auth proxy logic.
+  if (isRscRequest || isPrefetchRequest) {
+    return NextResponse.next();
+  }
+
   const authCookie =
     request.cookies.get('auth') ||
     request.headers.get('auth') ||
@@ -174,5 +187,16 @@ export async function proxy(request: NextRequest) {
 
 // See "Matching Paths" below to learn more
 export const config = {
-  matcher: '/((?!api/|_next/|_static/|_vercel|[\\w-]+\\.\\w+).*)',
+  matcher: [
+    {
+      source: '/((?!api/|_next/|_static/|_vercel|[\\w-]+\\.\\w+).*)',
+      missing: [
+        { type: 'header', key: 'rsc' },
+        { type: 'header', key: 'next-router-state-tree' },
+        { type: 'header', key: 'next-router-prefetch' },
+        { type: 'header', key: 'purpose', value: 'prefetch' },
+        { type: 'query', key: '_rsc' },
+      ],
+    },
+  ],
 };
